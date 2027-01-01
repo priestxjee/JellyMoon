@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { BlendFunction, BloomEffect, DepthOfFieldEffect, Effect, EffectComposer, EffectPass, Pass, SMAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { MOBILE } from './device'
 import { GLOWS, KEY_COL, SCENE, U } from './materials'
 
 function noise3D() { // kachelbares 3D-Rauschen für die Nebelschwaden
@@ -11,11 +12,12 @@ function noise3D() { // kachelbares 3D-Rauschen für die Nebelschwaden
 }
 /** Welt → Bildkopie → Gel. Spart den kompletten zweiten Weltdurchgang der Three-Transmission. */
 class WorldPass extends Pass {
+  private n = 0
   private copy = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private q = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}', fragmentShader: 'varying vec2 vUv;uniform sampler2D t;void main(){gl_FragColor=vec4(clamp(texture2D(t,vUv).rgb,0.,12.),1.);}' }))
   constructor(private sc: THREE.Scene, private cm: THREE.PerspectiveCamera) { super('World'); this.needsSwap = false; (this as unknown as { needsDepthBlit: boolean }).needsDepthBlit = true; SCENE.value = this.copy.texture }
   override setSize(w: number, h: number) { this.copy.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)) }
   override render(r: THREE.WebGLRenderer, i: THREE.WebGLRenderTarget) {
-    const ac = r.autoClear, c = this.cm; r.autoClear = false; r.setRenderTarget(i); r.clear(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; c.layers.set(0); r.render(this.sc, c);
+    const ac = r.autoClear, c = this.cm; r.autoClear = false; r.setRenderTarget(i); r.clear(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = !MOBILE || this.n++ % 2 === 0; c.layers.set(0); r.render(this.sc, c);
     (this.q.material as THREE.ShaderMaterial).uniforms.t.value = i.texture; r.setRenderTarget(this.copy); this.q.render(r)
     r.setRenderTarget(i); c.layers.set(1); r.render(this.sc, c); c.layers.enableAll(); r.autoClear = ac
   }
@@ -27,8 +29,8 @@ class VolumetricPass extends Pass {
     super('Volumetric'); this.needsDepthTexture = true; this.needsSwap = true
     const vs = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}'
     this.q = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tD: { value: null }, tS: { value: null }, tN: { value: noise3D() }, uSM: { value: sun.shadow.matrix }, uPI: { value: cam.projectionMatrixInverse }, uCW: { value: cam.matrixWorld }, uKeyCol: { value: KEY_COL }, uKey: U.uKey, uTime: U.uTime, uGlowP: U.uGlowP, uGlowC: U.uGlowC }, vertexShader: vs,
-      fragmentShader: `precision highp sampler2DShadow;precision highp sampler3D;varying vec2 vUv;uniform sampler2D tD;uniform sampler2DShadow tS;uniform sampler3D tN;uniform mat4 uSM,uPI,uCW;uniform vec3 uKey,uKeyCol;uniform float uTime;uniform vec4 uGlowP[${GLOWS}];uniform vec3 uGlowC[${GLOWS}];
-      float sh(vec3 p){vec3 q=(uSM*vec4(p,1.)).xyz;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||q.z>1.)return .8;return texture(tS,vec3(q.xy,q.z-.001));}
+      fragmentShader: `precision highp sampler2DShadow;precision highp sampler3D;varying vec2 vUv;uniform sampler2D tD;uniform ${MOBILE ? 'sampler2D' : 'sampler2DShadow'} tS;uniform sampler3D tN;uniform mat4 uSM,uPI,uCW;uniform vec3 uKey,uKeyCol;uniform float uTime;uniform vec4 uGlowP[${GLOWS}];uniform vec3 uGlowC[${GLOWS}];
+      float sh(vec3 p){vec3 q=(uSM*vec4(p,1.)).xyz;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.||q.z>1.)return .8;return ${MOBILE ? 'step(q.z-.001,texture(tS,q.xy).r)' : 'texture(tS,vec3(q.xy,q.z-.001))'};}
       vec2 dens(vec3 p){vec3 w=vec3(uTime*.28,0.,uTime*.16);float n=texture(tN,(p*vec3(1.,1.8,1.)+w)*.042).r;float n2=texture(tN,(p*vec3(1.,1.4,1.)-w*.6)*.13).r;float m=smoothstep(.34,.72,n*.68+n2*.32);
         float h=p.y;float low=.050*exp(-max(h+.2,0.)/1.15)*(.12+1.7*m);float mid=.0036*exp(-max(h,0.)/9.)*(.45+.9*n);float ab=smoothstep(-2.2,-9.,h)*(.035+.06*m);float vo=smoothstep(-26.,-52.,p.z);low*=mix(1.,.35,vo);return vec2(low+mid+ab,smoothstep(-3.,-15.,h));}
       void main(){float d=texture2D(tD,vUv).r;vec4 v=uPI*vec4(vUv*2.-1.,d*2.-1.,1.);v.xyz/=v.w;vec3 ro=uCW[3].xyz;vec3 rw=mat3(uCW)*v.xyz;float dist=length(rw);vec3 rd=rw/dist;bool sky=d>=.99999;if(sky)dist=900.;
