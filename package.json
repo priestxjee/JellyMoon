@@ -1,0 +1,27 @@
+{
+  "name": "jellymoon",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --open",
+    "bake": "node tools/bake.mjs",
+    "assets": "node tools/fetch-assets.mjs",
+    "test:play": "node tools/playtest.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^6.0.2",
+    "meshoptimizer": "^1.3.0",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.7",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
