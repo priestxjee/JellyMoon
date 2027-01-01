@@ -1,3 +1,4 @@
+import { lite } from './device'
 import * as THREE from 'three'
 import { loadBin } from './bin'
 import { GEL_WOBBLE_U, gelMaterial, bodyMaterial } from './materials'
@@ -17,7 +18,7 @@ export class Alien {
   private ty: number[] = [0, 0, 0, 0, 0]; private tp: number[] = [0, 0, 0, 0, 0]; private yawP = 0; private lean = 0; private roll = 0; private air = 0; private rip = 0; private blink = 2; private eyes: THREE.Mesh[] = []; hurt = 0
   private lookY = 0; private cheer = 0; onStep: (foot: number) => void = () => { }
   async load() {
-    const [sk, gl] = await Promise.all([loadBin('alien_skin', 42000), loadBin('alien_gel', 44000)])
+    const [sk, gl] = await Promise.all([loadBin('alien_skin', lite(42000, .33)), loadBin('alien_gel', lite(44000, .33))])
     const bones = REST.map(([n, p, x, y, z]) => { const b = new THREE.Bone(); b.name = n; const q = p && REST.find(r => r[0] === p)!; b.position.set(x - (q ? q[2] : 0), y - (q ? q[3] : 0), z - (q ? q[4] : 0)); b.userData.r = b.position.clone(); this.B[n] = b; if (p) this.B[p].add(b); return b })
     this.body.add(bones[0]); this.root.add(this.body); this.body.scale.setScalar(1.15); this.root.updateMatrixWorld(true)
     const skel = new THREE.Skeleton(bones)

@@ -12,12 +12,12 @@ function noise3D() { // kachelbares 3D-Rauschen für die Nebelschwaden
 }
 /** Welt → Bildkopie → Gel. Spart den kompletten zweiten Weltdurchgang der Three-Transmission. */
 class WorldPass extends Pass {
-  private n = 0
+  private n = 0; /** Schattenbild nur jedes n-te Mal erneuern */ every = 1
   private copy = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private q = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}', fragmentShader: 'varying vec2 vUv;uniform sampler2D t;void main(){gl_FragColor=vec4(clamp(texture2D(t,vUv).rgb,0.,12.),1.);}' }))
   constructor(private sc: THREE.Scene, private cm: THREE.PerspectiveCamera) { super('World'); this.needsSwap = false; (this as unknown as { needsDepthBlit: boolean }).needsDepthBlit = true; SCENE.value = this.copy.texture }
   override setSize(w: number, h: number) { this.copy.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)) }
   override render(r: THREE.WebGLRenderer, i: THREE.WebGLRenderTarget) {
-    const ac = r.autoClear, c = this.cm; r.autoClear = false; r.setRenderTarget(i); r.clear(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = !MOBILE || this.n++ % 2 === 0; c.layers.set(0); r.render(this.sc, c);
+    const ac = r.autoClear, c = this.cm; r.autoClear = false; r.setRenderTarget(i); r.clear(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = this.n++ % this.every === 0; c.layers.set(0); r.render(this.sc, c);
     (this.q.material as THREE.ShaderMaterial).uniforms.t.value = i.texture; r.setRenderTarget(this.copy); this.q.render(r)
     r.setRenderTarget(i); c.layers.set(1); r.render(this.sc, c); c.layers.enableAll(); r.autoClear = ac
   }
@@ -68,11 +68,11 @@ class Grade extends Effect {
 }
 export function buildPost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, sun: THREE.DirectionalLight) {
   const comp = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: 0 })
-  comp.addPass(new WorldPass(scene, cam))
+  const world = new WorldPass(scene, cam); comp.addPass(world)
   const ao = new N8AOPostPass(scene, cam, innerWidth, innerHeight); Object.assign(ao.configuration, { aoRadius: 1.1, distanceFalloff: 1, intensity: 2.6, halfRes: true, gammaCorrection: false, color: new THREE.Color(.01, .012, .03), transparencyAware: false }); ao.setQualityMode('Low'); comp.addPass(ao as unknown as Pass)
   const vol = new VolumetricPass(sun, cam); comp.addPass(vol)
   const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: .82, luminanceSmoothing: .35, intensity: .62, radius: .72, levels: 7 }), tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), grade = new Grade()
   const dof = new DepthOfFieldEffect(cam, { focusDistance: 2.9, focusRange: 1.6, bokehScale: 5, resolutionScale: .5 } as never), dofPass = new EffectPass(cam, dof); comp.addPass(dofPass)
   comp.addPass(new EffectPass(cam, new SMAAEffect({ preset: SMAAPreset.HIGH }), bloom, tone, grade)); 
-  return { comp, dofPass, dof, grade, bloom, ao, vol }
+  return { world, comp, dofPass, dof, grade, bloom, ao, vol }
 }

@@ -4,6 +4,7 @@ import { MeshoptSimplifier } from 'meshoptimizer'
 import { terrainH, landDist, slopeN, rng, rasterRock, posts, fbm, START, PORTAL, BRIDGE_X } from './height'
 import { patch, plantMaterial } from './materials'
 import { loadBin } from './bin'
+import { lite, MOBILE } from './device'
 import type { Emitter } from './terrain'
 
 const { hypot, PI, cos, sin } = Math
@@ -39,7 +40,7 @@ export async function buildFlora(scene: THREE.Scene, dustTex: { d: THREE.Texture
       ao: 'smoothstep(-.10,.55,vRest.y)*.65+.35',
     })
     const n0 = g.attributes.position.count; g.setAttribute('bake', new THREE.BufferAttribute(new Float32Array(n0 * 3).fill(1), 3))
-    return { full: g, half: simplify(g, 2600), mid: simplify(g, 1400), tiny: simplify(g, 260), low: simplify(g, 100), ras: simplify(g, 700), mat, h: s.y * k }
+    return { full: g, half: simplify(g, lite(2600, .25)), mid: simplify(g, lite(1400, .2)), tiny: simplify(g, lite(260, .35)), low: simplify(g, lite(100, .5)), ras: simplify(g, 700), mat, h: s.y * k }
   }))
   const lavaMat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .9, envMapIntensity: 1.1 }), {
     key: 'lava', uniforms: { tC: { value: dustTex.c }, tCn: { value: dustTex.cn } }, fHead: 'uniform sampler2D tC,tCn;',
@@ -51,7 +52,7 @@ export async function buildFlora(scene: THREE.Scene, dustTex: { d: THREE.Texture
     normal: `{vec3 a=texture2D(tCn,wp.zy).xyz*2.-1.,b=texture2D(tCn,wp.xy).xyz*2.-1.,c=texture2D(tCn,wp.xz).xyz*2.-1.;vec3 q=vWP*13.;float e=.3,h=vn(q);vec3 g=vec3(vn(q+vec3(e,0,0))-h,vn(q+vec3(0,e,0))-h,vn(q+vec3(0,0,e))-h);normal=normalize(normal+(viewMatrix*vec4(vec3(0.,a.y,a.x)*bw.x+vec3(b.x,b.y,0.)*bw.z+vec3(c.x,0.,-c.y)*bw.y-g*.9,0.)).xyz*.9);}`,
     emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(vGl*(.5+.5*clamp(.6-wN.y*.4,0.,1.))+dynGlow(vWP,wN,.15))*1.8*vBk.x;', ao: 'mix(.06,1.,vBk.x)*(smoothstep(-.1,.45,vRest.y)*.5+.5)',
   })
-  for (const n of ['lavaA', 'lavaB', 'lavaC']) { const g = await loadBin(n); rocks.push({ full: simplify(g, 36000), half: simplify(g, 5200), mid: simplify(g, 3600), tiny: simplify(g, 500), low: simplify(g, 140), ras: simplify(g, 900), mat: lavaMat, h: 2 }) }
+  for (const n of ['lavaA', 'lavaB', 'lavaC']) { const g = await loadBin(n); rocks.push({ full: simplify(g, lite(36000, .14)), half: simplify(g, lite(5200, .25)), mid: simplify(g, lite(3600, .2)), tiny: simplify(g, lite(500, .35)), low: simplify(g, lite(140, .5)), ras: simplify(g, 900), mat: lavaMat, h: 2 }) }
   type Lod = 'full' | 'mid' | 'low'
   const lists: Record<string, Inst[]> = {}
   const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
@@ -128,12 +129,12 @@ export async function buildFlora(scene: THREE.Scene, dustTex: { d: THREE.Texture
       const gg = new THREE.BufferGeometry(); for (const k in g.attributes) gg.setAttribute(k, g.attributes[k]); gg.setIndex(g.index)
       const gl = new Float32Array(A.length * 3), m = new THREE.InstancedMesh(gg, mat, A.length); A.forEach((i, n) => { m.setMatrixAt(n, i.m); gl.set(glowAt(i.p, skip), n * 3) })
       gg.setAttribute('iGlow', new THREE.InstancedBufferAttribute(gl, 3)); m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); two.push(m) }
-      const bs = two[0].boundingSphere!; if (far !== undefined) lods.push({ near: two[0], far: two[1] ?? null, c: bs.center, r: bs.radius, d: fd, cast, sh: far && far.index!.count > 14000 ? 48 : 13 })
+      const bs = two[0].boundingSphere!; if (far !== undefined) lods.push({ near: two[0], far: two[1] ?? null, c: bs.center, r: bs.radius, d: fd, cast, sh: far && far.index!.count > lite(14000, .25) ? lite(48, .7) : lite(13, .6) })
     }
   }
   for (const k in lists) { const t = +k[0], lod = k.slice(1) as Lod; make(rocks[t][lod], rocks[t].mat, lists[k], lod !== 'low', undefined, lod === 'full' ? rocks[t].half : lod === 'mid' ? rocks[t].tiny : null, lod === 'full' ? (t > 6 ? 8 : 10) : lod === 'mid' ? 8 : 26) }
   const pm = Object.fromEntries(Object.entries(spec).map(([k, s]) => [k, plantMaterial({ ...s, key: k, spot: k.startsWith('mush') })]))
-  for (const k in pl) { const [s, f] = k.split('|'); const lo = f.endsWith('_lo'), g = lo ? simplify(geo[f], 3000) : geo[f]; make(g, pm[s], pl[k], true, .8, simplify(geo[lo ? f : f + '_lo'], lo ? 650 : 3000), lo ? 5 : 8) }
+  for (const k in pl) { const [s, f] = k.split('|'); const lo = f.endsWith('_lo'), g = lo ? simplify(geo[f], lite(3000, .35)) : MOBILE ? simplify(geo[f], 5000) : geo[f]; make(g, pm[s], pl[k], true, .8, simplify(geo[lo ? f : f + '_lo'], lo ? lite(650, .4) : lite(3000, .35)), lo ? 5 : 8) }
   const lod = (cam: THREE.Vector3) => { for (const l of lods) { const e = l.c.distanceTo(cam) - l.r, n = e < l.d; l.near.visible = n; if (l.far) { l.far.visible = !n; l.far.castShadow = l.cast && e < l.sh } } }
   return { emit, rock: rocks[4], lod }
 }

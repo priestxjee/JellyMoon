@@ -1,3 +1,4 @@
+import { lite } from './device'
 import * as THREE from 'three'
 import { loadBin } from './bin'
 import { stalkerMaterial, STALK_U } from './materials'
@@ -12,7 +13,7 @@ export class Stalker {
   private by = 0; private vel = new THREE.Vector3(); private wake = 0; private lunge = 0; private tilt = new THREE.Quaternion(); rage = 0; onStep: (p: THREE.Vector3) => void = () => { }; onMood: (m: Mood) => void = () => { }; homePos = { x: 0, z: 0 }; lostT = 0
   constructor(private nav: Nav) { }
   async load(x: number, z: number, reach: Int32Array) {
-    this.reach = reach; const [b, u, l] = await Promise.all(['stalker', 'leg_up', 'leg_lo'].map(n => loadBin(n, n === 'stalker' ? 30000 : 3000))), mat = stalkerMaterial()
+    this.reach = reach; const [b, u, l] = await Promise.all(['stalker', 'leg_up', 'leg_lo'].map(n => loadBin(n, n === 'stalker' ? lite(30000, .3) : lite(3000, .4)))), mat = stalkerMaterial()
     this.body = new THREE.Mesh(b, mat); this.body.castShadow = true; this.body.receiveShadow = true; this.root.add(this.body)
     for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
       const up = new THREE.Mesh(u, mat), lo = new THREE.Mesh(l, mat); up.castShadow = lo.castShadow = true; up.receiveShadow = lo.receiveShadow = true; up.frustumCulled = lo.frustumCulled = false; this.root.add(up, lo)

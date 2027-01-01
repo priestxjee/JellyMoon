@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { terrainH, clamp, landDist } from './height'
 import { patch } from './materials'
+import { MeshoptSimplifier } from 'meshoptimizer'
+import { MOBILE } from './device'
 
 export interface Emitter { x: number, y: number, z: number, r: number, c: THREE.Color }
 const N = 512, L = 430, A = .165, CZ = -16
@@ -89,7 +91,7 @@ export async function buildTerrain(tex: (f: string, srgb?: boolean) => THREE.Tex
     ao: 'vBk.x*mix(.55,1.,smoothstep(.1,.7,gH))',
   })
   // in Kacheln teilen, damit Kamera und Schatten nur Sichtbares zeichnen
-  const group = new THREE.Group(), T = 16, S = N / T
+  const group = new THREE.Group(), T = 16, S = N / T, tiles: { m: THREE.Mesh, c: THREE.Vector3, r: number, full: THREE.BufferAttribute, low: THREE.BufferAttribute }[] = []; if (MOBILE) await MeshoptSimplifier.ready
   const aP = new THREE.BufferAttribute(pos, 3), aN = new THREE.BufferAttribute(nor, 3), aB = new THREE.BufferAttribute(bake, 3), aG = new THREE.BufferAttribute(gl, 3)
   for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) {
     const idx = new Uint32Array(S * S * 6); let c = 0; const box = new THREE.Box3(), v = new THREE.Vector3()
@@ -100,7 +102,10 @@ export async function buildTerrain(tex: (f: string, srgb?: boolean) => THREE.Tex
     const g = new THREE.BufferGeometry(); g.setAttribute('position', aP); g.setAttribute('normal', aN); g.setAttribute('bake', aB); g.setAttribute('glow', aG)
     g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere())
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = box.min.x < 75 && box.max.x > -75 && box.min.z < 75 && box.max.z > -110; group.add(m)
+    if (MOBILE) { const [lo] = MeshoptSimplifier.simplify(idx, pos, 3, 900, 1, ['LockBorder']); tiles.push({ m, c: g.boundingSphere!.center, r: g.boundingSphere!.radius, full: g.index!, low: new THREE.BufferAttribute(new Uint32Array(lo), 1) }) }
   }
+  /** Handy: nur der Boden in der Nähe ist voll aufgelöst */
+  const lod = (cam: THREE.Vector3) => { for (const t of tiles) { const i = t.c.distanceTo(cam) - t.r < 7 ? t.full : t.low; if (t.m.geometry.index !== i) t.m.geometry.setIndex(i) } }
   /** Pflanzenlicht fest in die Vertices backen: beliebig viele Lampen, keine Laufzeitkosten */
   const bakeGlow = (em: Emitter[]) => {
     for (const e of em) for (let j = 0; j < V; j++) { const dz = ax[j] + CZ - e.z; if (Math.abs(dz) > e.r) continue
@@ -109,5 +114,5 @@ export async function buildTerrain(tex: (f: string, srgb?: boolean) => THREE.Tex
         gl[k * 3] += e.c.r * f; gl[k * 3 + 1] += e.c.g * f; gl[k * 3 + 2] += e.c.b * f } }
     aG.needsUpdate = true
   }
-  return { group, bakeGlow }
+  return { group, bakeGlow, lod }
 }

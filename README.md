@@ -21,6 +21,7 @@ Handy: links ziehen laufen (weit ziehen = rennen) · rechts ziehen umsehen · Pf
 | `npm run test:play` | Automatischer Spieltest (Dev-Server mit `--port 5199`) |
 | `sh tools/mobile-assets.sh` | Kleinere Texturen für Handys erzeugen |
 | `node tools/touchtest.mjs <URL>` | Test der Touch-Steuerung |
+| `node tools/adapttest.mjs <URL>` | Test der Grafik-Automatik (Ziel: mindestens 50 FPS) |
 | `sh tools/deploy.sh` | Auf GitHub Pages veröffentlichen |
 
 ## Aufbau

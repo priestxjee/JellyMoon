@@ -1,3 +1,4 @@
+import { lite } from './device'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { gelMaterial, patch, NOISE, U, RAND, REFRACT } from './materials'
@@ -96,7 +97,7 @@ export const CRYSTAL_GLOW = AMBER
 export class Portal {
   on = 0; target = 0; center = new THREE.Vector3(); private uOn = { value: 0 }
   async build(scene: THREE.Scene) {
-    const g = await loadBin('portal', 42000), y = terrainH(PORTAL.x, PORTAL.z) - .12
+    const g = await loadBin('portal', lite(42000, .3)), y = terrainH(PORTAL.x, PORTAL.z) - .12
     const mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, envMapIntensity: 1.2 }), { key: 'portal', uniforms: { uOn: this.uOn }, fHead: 'uniform float uOn;',
       color: `float n1=fb(vRest*1.3),n2=fb(vRest*6.);vec3 alb=mix(vec3(.055,.055,.085),vec3(.20,.19,.27),n1*n2*2.2);alb=mix(alb,vec3(.22,.22,.29),smoothstep(.62,.9,normalize(inverseTransformDirection(normalize(vNormal),viewMatrix)).y+.2*(n2-.5))*.8);diffuseColor.rgb=alb;`, rough: 'roughnessFactor=.45+.5*n2;',
       normal: `{vec3 q=vRest*9.;float e=.25;float a=fb(q);vec3 g=vec3(fb(q+vec3(e,0,0))-a,fb(q+vec3(0,e,0))-a,fb(q+vec3(0,0,e))-a);normal=normalize(normal-(viewMatrix*vec4(g,0.)).xyz*1.5);}`,

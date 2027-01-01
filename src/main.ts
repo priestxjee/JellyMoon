@@ -29,8 +29,12 @@ async function main() {
   const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
   r.shadowMap.enabled = true; r.shadowMap.type = MOBILE ? THREE.BasicShadowMap : THREE.PCFShadowMap; if (MOBILE) softBasicShadows(); r.info.autoReset = false
   const W = () => Math.max(1, canvas.clientWidth), HH = () => Math.max(1, canvas.clientHeight)
-  const PR0 = () => MOBILE ? (high ? 1.75 : 1.1) : high ? 1.25 : 1
-  let high = localStorage.getItem('jm-q') !== 'm', pr = +(Q.get('pr') ?? 0) || Math.min(devicePixelRatio, PR0()); r.setPixelRatio(pr); r.setSize(W(), HH(), false)
+  // Grafikstufen von schön nach schnell. Das Spiel wählt selbst, sodass mindestens 50 FPS herauskommen
+  const LV = (MOBILE ? [[2, 0, .5, 2], [1.75, 0, .5, 2], [1.5, 0, .5, 2], [1.25, 0, .5, 2], [1, 0, .45, 2], [.85, 0, .36, 3], [.7, 0, .3, 4], [.6, 0, .25, 6], [.5, 0, .2, 8]]
+    : [[1.5, 1, .5, 1], [1.38, 1, .5, 1], [1.25, 1, .5, 1], [1.12, 1, .5, 1], [1, 1, .5, 1], [.87, 1, .5, 1], [.75, 1, .5, 1], [.75, 0, .36, 1], [.6, 0, .3, 2], [.5, 0, .25, 3]]).map(([p, ao, fog, sh]) => ({ p, ao: !!ao, fog, sh }))
+  const KEY = MOBILE ? 'jm-stufe-h' : 'jm-stufe', saved = localStorage.getItem(KEY), fixedPR = +(Q.get('pr') ?? 0)
+  let lv = clamp(saved === null ? (MOBILE ? 3 : 2) : +saved || 0, 0, LV.length - 1), pr = fixedPR || Math.min(devicePixelRatio, LV[lv].p)
+  r.setPixelRatio(pr); r.setSize(W(), HH(), false)
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(52, W() / HH(), .12, 2400); cam.position.set(0, 3, 36)
   const tl = new THREE.TextureLoader(), jobs: Promise<unknown>[] = []
   const tex = (f: string, srgb = false) => { const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; jobs.push(tl.loadAsync(BASE + 'assets/' + f).then(s => { t.image = s.image; t.needsUpdate = true })); return t }
@@ -45,8 +49,7 @@ async function main() {
   const foe = new Stalker(nav); await foe.load(4, -19, reach); scene.add(foe.root)
   const fx = new FX(scene); motes(scene); await Promise.all(jobs)
   const post = buildPost(r, scene, cam, sky.sun); post.comp.setSize(W(), HH(), false)
-  let rich = high; const quality = () => { if (!MOBILE) return; post.ao.enabled = rich; post.vol.scale = rich ? .5 : .36; post.vol.setSize(Math.round(W() * pr), Math.round(HH() * pr)) }; quality()
-
+  const effects = () => { const l = LV[lv]; post.ao.enabled = l.ao /* auf Handys nie: bricht dort von 60 auf 17 FPS ein */; post.vol.scale = l.fog; post.world.every = l.sh }; effects()
   // ---------- Eingabe ----------
   const keys = new Set<string>(), inp = { x: 0, y: 0, jump: false, run: false }
   let yaw = 0, pitch = .16
@@ -71,10 +74,10 @@ async function main() {
   foe.onMood = m => { if (m === 'hunt') { if (!roared || Math.random() < .5) snd.roar(); roared = true } }
 
   function reset() { mode = 'play'; playT = 0; lives = 3; got = 0; stam = 1; tired = false; inv = 0; winT = 0; hurtFx = 0; flash = 0; roared = false; vel.set(0, 0, 0); pos.set(START.x, groundH(START.x, START.z), START.z); safe.copy(pos); face = Math.PI; yaw = 0; pitch = .16; onG = true; bridge.reset(); portal.target = 0; portal.on = 0; foe.reset(); for (const c of crystals) { c.taken = false; c.t = 0; c.g.visible = true; c.g.scale.setScalar(1) } ui.state(0, 3); keys.clear() }
-  function start() { snd.start(); snd.ui(); reset(); mode = 'intro'; introT = 0; cool = 4; avg = 16.7; camP.copy(cam.position); ui.play(); lock(); ui.goal('Sammle 10 Energiekristalle', 6) }
+  function start() { snd.start(); snd.ui(); reset(); mode = 'intro'; introT = 0; wait = 2; win.length = 0; winS = 0; camP.copy(cam.position); ui.play(); lock(); ui.goal('Sammle 10 Energiekristalle', 6) }
   function resume() { snd.ui(); mode = 'play'; ui.play(); lock(); T0 = performance.now() }
   function pause() { mode = 'pause'; document.exitPointerLock?.(); ui.menu('Pause', `${got} von 10 Kristallen gesammelt.`, [['Weiterspielen', resume], ['Neu starten', start], ...opts()]) }
-  const opts = (): [string, (b: HTMLButtonElement) => void][] => [[snd.muted ? 'Ton aus' : 'Ton an', b => { snd.mute(!snd.muted); b.textContent = snd.muted ? 'Ton aus' : 'Ton an' }], [high ? 'Grafik hoch' : 'Grafik mittel', b => { high = !high; localStorage.setItem('jm-q', high ? 'h' : 'm'); setPR(Math.min(devicePixelRatio, PR0())); rich = high; fixed = false; quality(); b.textContent = high ? 'Grafik hoch' : 'Grafik mittel' }]]
+  const opts = (): [string, (b: HTMLButtonElement) => void][] => [[snd.muted ? 'Ton aus' : 'Ton an', b => { snd.mute(!snd.muted); b.textContent = snd.muted ? 'Ton aus' : 'Ton an' }]]
   function menu() { mode = 'menu'; face = .62; ui.menu('JellyMoon', 'Zehn Kristalle halten das Portal wach. Sammle sie ein, bevor der Schlinger dich findet.', [['Spiel starten', start], ...opts()]) }
   function down(by: string) { if (mode !== 'play') return; lives--; ui.state(got, lives); fellBy = by; mode = 'down'; downT = 0; if (by === 'fall') snd.fall(); if (lives <= 0) { snd.lose() } }
   function over() { mode = 'over'; document.exitPointerLock?.(); ui.menu('Verschlungen', fellBy === 'fall' ? `Der Abgrund behält dich. ${got} von 10 Kristallen.` : `Der Schlinger war schneller. ${got} von 10 Kristallen.`, [['Noch einmal versuchen', start], ...opts()], false) }
@@ -156,7 +159,7 @@ async function main() {
     const dFoe = foe.awake ? clamp(1 - (foe.pos.distanceTo(pos) - 2) / 15) : 0; snd.frame(dt, mode === 'play' ? dFoe * (foe.mood === 'hunt' ? 1 : .6) : 0, portal.on * clamp(1 - portal.center.distanceTo(pos) / 26))
     hurtFx = damp(hurtFx, lives === 1 && mode === 'play' ? .10 + .06 * Math.sin(T * 4) : 0, 2.4, dt); fade = damp(fade, mode === 'down' && downT > .7 && lives > 0 ? 1 : mode === 'load' ? 1 : 0, mode === 'down' ? 9 : 2.6, dt); if (mode !== 'win') flash = damp(flash, 0, 2, dt); else if (!winT) flash = damp(flash, .12, 1.2, dt)
     post.grade.set('uT', T % 61); post.grade.set('uHurt', hurtFx * .8); post.grade.set('uFlash', flash); post.grade.set('uFade', mode === 'over' ? .45 : fade)
-    sky.follow(cam.position, pos); flora.lod(cam.position)
+    sky.follow(cam.position, pos); flora.lod(cam.position); terr.lod(cam.position)
     const pts = crystals.filter(c => !c.taken).map(c => ({ x: c.pos.x, z: c.pos.z, k: '' })); if (got === 10) pts.push({ x: portal.center.x, z: portal.center.z, k: 'portal' }); if (foe.awake && foe.pos.distanceTo(pos) < 24) pts.push({ x: foe.pos.x, z: foe.pos.z, k: 'foe' }); ui.frame(dt, T, stam, tired, -yaw, pts, pos)
     post.dofPass.enabled = mode === 'menu' || mode === 'over' || mode === 'win' && !winT; r.info.reset(); post.comp.render(dt)
   }
@@ -164,25 +167,28 @@ async function main() {
   const setPR = (v: number) => { pr = v; r.setPixelRatio(v); fit() }
   let lw = W(), lh = HH(); const resized = () => { if (upright() && (mode === 'play' || mode === 'intro')) pause(); if (W() === lw && HH() === lh) return; lw = W(); lh = HH(); fit() }
   addEventListener('resize', resized); addEventListener('orientationchange', () => setTimeout(resized, 300))
-  let T0 = performance.now(), avg = 15, cool = 3, ceil = 9, good = 0, fixed = false
+  let T0 = performance.now(), fps = 60, winS = 0, wait = 2, low = 0, good = 0, best = 0, capped = false; const win: number[] = []
+  // best = oberste noch erlaubte Stufe: auf eine gescheiterte geht es nie zurück, also kein Pumpen
+  const level = (n: number) => { lv = n; good = 0; wait = 1; effects(); setPR(Math.min(devicePixelRatio, LV[n].p)) }
   const read = () => { inp.x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0); inp.y = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0); inp.jump = keys.has('Space'); inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); if (touch) { inp.x += touch.x; inp.y += touch.y; inp.jump ||= touch.jump; inp.run ||= touch.run } }
   const tick = (dt: number) => { if (mode === 'pause') return; const n = Math.ceil(dt / .0168); for (let i = 0; i < n; i++) sim(dt / n); camera(dt) }
   function loop() {
     requestAnimationFrame(loop); if (D.hold) return; if (upright()) { T0 = performance.now(); return } const n = performance.now(), raw = n - T0; T0 = n; const dt = Math.min(raw / 1000, .05); read(); tick(dt); draw(dt)
-    // Auflösung hält 60 FPS
-    avg += (Math.min(raw, 60) - avg) * .04; cool -= dt; if (!Q.has('pr') && cool < 0 && mode !== 'pause') { const mx = Math.min(devicePixelRatio, (high ? 1.5 : 1) * (MOBILE ? 1.35 : 1)); good = avg < 17.3 ? good + dt : 0
-      if (MOBILE) { // Handy: stufenweise nur nach unten, nie pumpen. Erst Schärfe, dann Effekte, dann wieder Schärfe
-        if (mode === 'play' && !fixed && avg > 21) { const low = !rich && pr <= .76
-          if (!low) { if (rich && pr <= 1.26) { rich = false; quality() } else setPR(Math.max(.75, pr - .25)); cool = 2; avg = 16.7 }
-          else { fixed = true; if (avg > 31.5 && avg < 35.5) { rich = high; setPR(1.25); quality() } } } } // konstant 30 FPS trotz kleinster Stufe = Stromsparmodus, dann lieber schön
-      else if (avg > 18.6 && pr > .75) { ceil = pr - .04; setPR(Math.max(.75, pr - .1)); cool = 1.5; avg = 16.7 } else if (good > 4 && pr + .07 <= Math.min(mx, ceil)) { setPR(pr + .07); cool = 2; good = 0 } }
+    // Messfenster von 0,7 s, die zwei längsten Bilder (Ruckler) zählen nicht
+    if (mode !== 'play') { win.length = 0; winS = 0; return } win.push(raw); winS += raw; if (winS < 700 || win.length < 6) return
+    win.sort((a, b) => a - b); const k = win.slice(0, -2); fps = 1000 / (k.reduce((a, b) => a + b) / k.length); win.length = 0; winS = 0
+    if (fixedPR) return; if (wait > 0) { wait--; return }
+    if (fps < 53) { good = 0; if (fps > 45 && !low++) return; low = 0; best = Math.max(best, lv + 1); const last = LV.length - 1
+      if (lv < last) { let n = Math.min(last, lv + (fps < 25 ? 3 : fps < 38 ? 2 : 1)); while (n < last && LV[n].p >= devicePixelRatio && LV[n].ao === LV[lv].ao) n++; level(n) } else if (fps > 28.5 && fps < 31.5 && !capped) { capped = true; level(MOBILE ? 4 : 5) } } // genau 30 trotz kleinster Stufe: Stromsparmodus begrenzt, dann lieber schön
+    else { low = 0; if (++good === 5) localStorage.setItem(KEY, String(lv)); if (good >= 9 && fps > 57 && lv > best && Math.min(devicePixelRatio, LV[lv - 1].p) >= pr) level(lv - 1) }
+    if (capped) wait = 1e9
   }
-  if (Q.has('fps')) { const e = document.createElement('div'); e.style.cssText = 'position:fixed;left:50%;bottom:6px;z-index:8;font:14px monospace;color:#fff;background:#000a;padding:2px 6px;pointer-events:none'; document.body.append(e); setInterval(() => { e.textContent = `${(1000 / avg).toFixed(0)} FPS · ${pr.toFixed(2)}` }, 500) }
+  if (Q.has('fps')) { const e = document.createElement('div'); e.style.cssText = 'position:fixed;left:50%;bottom:6px;z-index:8;font:14px monospace;color:#fff;background:#000a;padding:2px 6px;pointer-events:none'; document.body.append(e); setInterval(() => { e.textContent = `${fps.toFixed(0)} FPS · Grafikstufe ${LV.length - lv} von ${LV.length} · Schärfe ${pr.toFixed(2)}` }, 500) }
   const D = { hold: false }
   if (Q.has('debug')) (window as any).__jm = { D, flora, terr, cam, pos, vel, foe, crystals, bridge, portal, nav, inp, r, scene, post, alien, start, tick, draw, sim, landDist, floor, terrainH, slopeN, T: () => T, get mode() { return mode }, get got() { return got }, get lives() { return lives }, get playT() { return playT }, set yaw(v: number) { yaw = v }, get yaw() { return yaw }, set pitch(v: number) { pitch = v }, jump: () => { jumpBuf = .14 }, face: (v: number) => { face = v }, give: (n: number) => { for (const c of crystals) if (!c.taken && n-- > 0) { c.pos.y > -99 && pos.copy(c.pos).setY(c.pos.y - .5); vel.set(0, 0, 0); sim(.016) } } }
   menu(); tick(.016); draw(.016)
   // Alles einmal rundum zeichnen, solange der Ladebildschirm davor liegt: sonst ruckeln die ersten Sekunden
-  if (MOBILE) { const p = cam.position.clone(), q = cam.quaternion.clone(); cam.position.set(pos.x, pos.y + 1.8, pos.z); for (let i = 0; i < 6; i++) { cam.rotation.set(0, i * Math.PI / 3, 0); cam.updateMatrixWorld(); flora.lod(cam.position); post.comp.render(.016); await new Promise(f => setTimeout(f)) } cam.position.copy(p); cam.quaternion.copy(q) }
+  if (MOBILE) { const p = cam.position.clone(), q = cam.quaternion.clone(); cam.position.set(pos.x, pos.y + 1.8, pos.z); for (let i = 0; i < 6; i++) { cam.rotation.set(0, i * Math.PI / 3, 0); cam.updateMatrixWorld(); flora.lod(cam.position); terr.lod(cam.position); post.comp.render(.016); await new Promise(f => setTimeout(f)) } cam.position.copy(p); cam.quaternion.copy(q) }
   ui.loaded(); (window as any).ready = true; T0 = performance.now(); void KEY_DIR; loop()
 }
 main().catch(e => { console.error(e); ui.fail('Start fehlgeschlagen: ' + e.message) })

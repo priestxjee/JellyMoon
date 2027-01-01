@@ -4,6 +4,8 @@ const Q = new URLSearchParams(location.search), UA = navigator.userAgent, toucha
 export const MOBILE = Q.has('touch') || touchable && (/Android|iPhone|iPad|iPod|Mobile/i.test(UA) || /Macintosh/.test(UA)) || matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches
 /** iPhone und iPad: kein Vollbild, denn Safari deutet Ziehen nach unten dort als „Vollbild verlassen“ und verkleinert das Bild */
 export const IOS = MOBILE && /iPhone|iPad|iPod|Macintosh/.test(UA)
+/** Zielmenge (Dreiecke, Reichweite) auf Handys verkleinern, am Computer unverändert */
+export const lite = (n: number, k: number) => MOBILE ? Math.round(n * k) : n
 /** Auf Handys wird nur im Querformat gespielt */
 export const upright = () => MOBILE && innerHeight > innerWidth
 if (MOBILE) {
