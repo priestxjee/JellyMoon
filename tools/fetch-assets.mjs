@@ -4,7 +4,10 @@ const OUT = new URL('../public/assets/', import.meta.url).pathname
 const H = { headers: { 'User-Agent': 'asset-fetch/1.0' } }
 const api = async id => (await fetch('https://api.polyhaven.com/files/' + id, H)).json()
 async function dl(url, file) {
-  file = path.join(OUT, file)
+  // Pfade und Adressen kommen vom Server: nur erwartete Ziele zulassen
+  const rel = file, u = new URL(url); file = path.resolve(OUT, rel)
+  if (!file.startsWith(path.resolve(OUT) + path.sep) || !/\.(jpg|bin|gltf|hdr)$/.test(file)) throw new Error('Unerlaubter Pfad: ' + rel)
+  if (u.protocol !== 'https:' || u.hostname !== 'dl.polyhaven.org') throw new Error('Unerlaubte Adresse: ' + url)
   if (fs.existsSync(file)) return
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const r = await fetch(url, H); if (!r.ok) throw new Error(r.status + ' ' + url)
