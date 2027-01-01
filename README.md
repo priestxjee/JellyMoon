@@ -10,7 +10,7 @@ npm run dev
 
 WASD laufen · Maus umsehen · Leertaste springen · Shift rennen · Esc Pause · M Ton
 
-Handy: links ziehen laufen (weit ziehen = rennen) · rechts ziehen umsehen · Pfeiltaste springen. Am besten im Querformat.
+Handy: links ziehen laufen (weit ziehen = rennen) · rechts ziehen umsehen · Pfeiltaste springen. Nur im Querformat spielbar.
 
 ## Werkzeuge
 | Befehl | Zweck |

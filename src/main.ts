@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { MOBILE } from './device'
+import { IOS, MOBILE, upright } from './device'
 import { Touch } from './touch'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { U, GLOWS, KEY_DIR } from './materials'
@@ -22,9 +22,10 @@ type Mode = 'load' | 'menu' | 'intro' | 'play' | 'pause' | 'down' | 'over' | 'wi
 async function main() {
   const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false
-  const PR0 = () => (high ? 1.25 : 1) * (MOBILE ? 1.2 : 1)
-  let high = localStorage.getItem('jm-q') !== 'm', pr = +(Q.get('pr') ?? 0) || Math.min(devicePixelRatio, PR0()); r.setPixelRatio(pr); r.setSize(innerWidth, innerHeight, false)
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .12, 2400); cam.position.set(0, 3, 36)
+  const W = () => Math.max(1, canvas.clientWidth), HH = () => Math.max(1, canvas.clientHeight)
+  const PR0 = () => MOBILE ? (high ? 1.4 : 1) : high ? 1.25 : 1
+  let high = MOBILE ? localStorage.getItem('jm-q') === 'h' : localStorage.getItem('jm-q') !== 'm', pr = +(Q.get('pr') ?? 0) || Math.min(devicePixelRatio, PR0()); r.setPixelRatio(pr); r.setSize(W(), HH(), false)
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(52, W() / HH(), .12, 2400); cam.position.set(0, 3, 36)
   const tl = new THREE.TextureLoader(), jobs: Promise<unknown>[] = []
   const tex = (f: string, srgb = false) => { const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; jobs.push(tl.loadAsync(BASE + 'assets/' + f).then(s => { t.image = s.image; t.needsUpdate = true })); return t }
   const ground = { d: tex('ground/moon_dusted_05_diff.jpg', true), n: tex('ground/moon_dusted_05_nor.jpg'), c: tex('ground/dark_rock_diff.jpg', true), cn: tex('ground/dark_rock_nor.jpg') }
@@ -37,7 +38,8 @@ async function main() {
   const alien = new Alien(); await alien.load(); scene.add(alien.root)
   const foe = new Stalker(nav); await foe.load(4, -19, reach); scene.add(foe.root)
   const fx = new FX(scene); motes(scene); await Promise.all(jobs)
-  const post = buildPost(r, scene, cam, sky.sun); post.comp.setSize(innerWidth, innerHeight)
+  const post = buildPost(r, scene, cam, sky.sun); post.comp.setSize(W(), HH(), false)
+  const quality = () => { if (!MOBILE) return; post.ao.enabled = high; post.vol.scale = high ? .5 : .36; post.vol.setSize(Math.round(W() * pr), Math.round(HH() * pr)) }; quality()
 
   // ---------- Eingabe ----------
   const keys = new Set<string>(), inp = { x: 0, y: 0, jump: false, run: false }
@@ -51,7 +53,7 @@ async function main() {
   const touch = MOBILE ? new Touch(turn, () => { jumpBuf = .14 }, () => { if (mode === 'play') pause() }) : null
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play' && !Q.has('debug')) pause(); snd.sleep(document.hidden) })
   // Handys haben keinen Mausfang: dort stattdessen Vollbild im Querformat, soweit der Browser es kann
-  const lock = () => { if (MOBILE) { touch!.reset(); const o = screen.orientation as unknown as { lock?: (s: string) => Promise<void> } | undefined; if (!document.fullscreenElement) void Promise.resolve(document.documentElement.requestFullscreen?.()).then(() => o?.lock?.('landscape')).catch(() => { }); return } if (!Q.has('debug')) void Promise.resolve(canvas.requestPointerLock()).catch(() => { }) }
+  const lock = () => { if (MOBILE) { touch!.reset(); const o = screen.orientation as unknown as { lock?: (s: string) => Promise<void> } | undefined; if (!IOS && !document.fullscreenElement) void Promise.resolve(document.documentElement.requestFullscreen?.()).then(() => o?.lock?.('landscape')).catch(() => { }); return } if (!Q.has('debug')) void Promise.resolve(canvas.requestPointerLock()).catch(() => { }) }
 
   // ---------- Spielzustand ----------
   let mode: Mode = 'load', T = 0, playT = 0, lives = 3, got = 0, stam = 1, tired = false, coyote = 0, jumpBuf = 0, downT = 0, hurtFx = 0, flash = 0, fade = 1, introT = 0, inv = 0, shake = 0, winT = 0, safeT = 0, stepGel = false, roared = false, fellBy = 'fall'
@@ -66,7 +68,7 @@ async function main() {
   function start() { snd.start(); snd.ui(); reset(); mode = 'intro'; introT = 0; camP.copy(cam.position); ui.play(); lock(); ui.goal('Sammle 10 Energiekristalle', 6) }
   function resume() { snd.ui(); mode = 'play'; ui.play(); lock(); T0 = performance.now() }
   function pause() { mode = 'pause'; document.exitPointerLock?.(); ui.menu('Pause', `${got} von 10 Kristallen gesammelt.`, [['Weiterspielen', resume], ['Neu starten', start], ...opts()]) }
-  const opts = (): [string, (b: HTMLButtonElement) => void][] => [[snd.muted ? 'Ton aus' : 'Ton an', b => { snd.mute(!snd.muted); b.textContent = snd.muted ? 'Ton aus' : 'Ton an' }], [high ? 'Grafik hoch' : 'Grafik mittel', b => { high = !high; localStorage.setItem('jm-q', high ? 'h' : 'm'); setPR(Math.min(devicePixelRatio, PR0())); b.textContent = high ? 'Grafik hoch' : 'Grafik mittel' }]]
+  const opts = (): [string, (b: HTMLButtonElement) => void][] => [[snd.muted ? 'Ton aus' : 'Ton an', b => { snd.mute(!snd.muted); b.textContent = snd.muted ? 'Ton aus' : 'Ton an' }], [high ? 'Grafik hoch' : 'Grafik mittel', b => { high = !high; localStorage.setItem('jm-q', high ? 'h' : 'm'); setPR(Math.min(devicePixelRatio, PR0())); quality(); b.textContent = high ? 'Grafik hoch' : 'Grafik mittel' }]]
   function menu() { mode = 'menu'; face = .62; ui.menu('JellyMoon', 'Zehn Kristalle halten das Portal wach. Sammle sie ein, bevor der Schlinger dich findet.', [['Spiel starten', start], ...opts()]) }
   function down(by: string) { if (mode !== 'play') return; lives--; ui.state(got, lives); fellBy = by; mode = 'down'; downT = 0; if (by === 'fall') snd.fall(); if (lives <= 0) { snd.lose() } }
   function over() { mode = 'over'; document.exitPointerLock?.(); ui.menu('Verschlungen', fellBy === 'fall' ? `Der Abgrund behält dich. ${got} von 10 Kristallen.` : `Der Schlinger war schneller. ${got} von 10 Kristallen.`, [['Noch einmal versuchen', start], ...opts()], false) }
@@ -132,16 +134,16 @@ async function main() {
     if (mode === 'menu' || mode === 'load') { const a = Math.sin(T * .07) * .16; camT.set(pos.x - .1 + a * 1.6, pos.y + .50 + Math.sin(T * .11) * .05, pos.z + 2.7); camT.y = Math.max(camT.y, floor(camT.x, camT.z) + .35); cam.position.copy(camT); cam.lookAt(pos.x - .78 + a * .4, pos.y + .92, pos.z); cam.fov = damp(cam.fov, 46, 3, dt); cam.updateProjectionMatrix(); return }
     const spd = Math.hypot(vel.x, vel.z), run = smooth(4, 6.2, spd); const lead = .22
     tgt.x = damp(tgt.x, pos.x + vel.x * lead * .5, 9, dt); tgt.z = damp(tgt.z, pos.z + vel.z * lead * .5, 9, dt); tgt.y = damp(tgt.y, pos.y, onG ? 7 : 4.5, dt)
-    const ty = tgt.y + .98, sx = Math.cos(yaw) * .42, sz = -Math.sin(yaw) * .42, D = lerp(3.7, 4.25, run), aim = (p: number) => cv.set(Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p))
+    const ty = tgt.y + .98, sx = Math.cos(yaw) * .42, sz = -Math.sin(yaw) * .42, D = MOBILE ? 3.9 : lerp(3.7, 4.25, run), aim = (p: number) => cv.set(Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p))
     const reach = () => { for (let s = .3; s <= D; s += .16) if (ty + cv.y * s < floor(tgt.x + sx + cv.x * s, tgt.z + sz + cv.z * s) + .22) return Math.max(.9, s - .2); return D }
     // Verdeckt ein Fels die Sicht, weicht die Kamera weich nach oben aus
     let bestD = -1, bestL = 0; for (const l of [0, .2, .4, .65, .9, 1.15]) { if (pitch + l > 1.35) break; aim(pitch + l); const q = reach(); if (q > bestD + .3) { bestD = q; bestL = l } if (q > 2.6) break }
     lift = damp(lift, bestL, bestL > lift ? 9 : 2.2, dt); aim(pitch + lift); const d = reach()
-    camD = d < camD ? damp(camD, d, 18, dt) : damp(camD, d, 2.6, dt); camT.set(tgt.x + sx + cv.x * camD, ty + cv.y * camD, tgt.z + sz + cv.z * camD); camT.y = Math.max(camT.y, floor(camT.x, camT.z) + .2)
+    camD = d < camD ? damp(camD, d, MOBILE ? 9 : 18, dt) : damp(camD, d, MOBILE ? 1.2 : 2.6, dt); camT.set(tgt.x + sx + cv.x * camD, ty + cv.y * camD, tgt.z + sz + cv.z * camD); camT.y = Math.max(camT.y, floor(camT.x, camT.z) + .2)
     if (mode === 'intro') { introT += dt; const k = smooth(0, 1.9, introT); cam.position.lerpVectors(camP, camT, k); if (introT > 1.9) mode = 'play' } else cam.position.copy(camT)
     shake = damp(shake, 0, 5, dt); const q = T * 31; cam.position.x += Math.sin(q) * shake * .18; cam.position.y += Math.sin(q * 1.31 + 2) * shake * .18 + Math.sin(T * .9) * .006
     cam.lookAt(tgt.x + sx - cv.x * 2, ty - cv.y * 2 + .08, tgt.z + sz - cv.z * 2); cam.rotateZ(Math.sin(q * .9) * shake * .03 + Math.sin(T * .6) * .0025)
-    fov = damp(fov, 54 + run * 7, 4, dt); cam.fov = fov + (cam.aspect < 1 ? 14 : 0); cam.updateProjectionMatrix()
+    fov = damp(fov, 54 + (MOBILE ? 0 : run * 7), 4, dt); cam.fov = fov; cam.updateProjectionMatrix()
   }
   // ---------- Bild ----------
   function draw(dt: number) {
@@ -152,16 +154,19 @@ async function main() {
     const pts = crystals.filter(c => !c.taken).map(c => ({ x: c.pos.x, z: c.pos.z, k: '' })); if (got === 10) pts.push({ x: portal.center.x, z: portal.center.z, k: 'portal' }); if (foe.awake && foe.pos.distanceTo(pos) < 24) pts.push({ x: foe.pos.x, z: foe.pos.z, k: 'foe' }); ui.frame(dt, T, stam, tired, -yaw, pts, pos)
     post.dofPass.enabled = mode === 'menu' || mode === 'over' || mode === 'win' && !winT; r.info.reset(); post.comp.render(dt)
   }
-  const setPR = (v: number) => { pr = v; r.setPixelRatio(v); post.comp.setSize(innerWidth, innerHeight) }
-  addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight, false); post.comp.setSize(innerWidth, innerHeight) })
+  const fit = () => { cam.aspect = W() / HH(); cam.updateProjectionMatrix(); r.setSize(W(), HH(), false); post.comp.setSize(W(), HH(), false) }
+  const setPR = (v: number) => { pr = v; r.setPixelRatio(v); fit() }
+  let lw = W(), lh = HH(); const resized = () => { if (upright() && (mode === 'play' || mode === 'intro')) pause(); if (W() === lw && HH() === lh) return; lw = W(); lh = HH(); fit() }
+  addEventListener('resize', resized); addEventListener('orientationchange', () => setTimeout(resized, 300))
   let T0 = performance.now(), avg = 15, cool = 3, ceil = 9, good = 0
   const read = () => { inp.x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0); inp.y = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0); inp.jump = keys.has('Space'); inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); if (touch) { inp.x += touch.x; inp.y += touch.y; inp.jump ||= touch.jump; inp.run ||= touch.run } }
   const tick = (dt: number) => { if (mode === 'pause') return; const n = Math.ceil(dt / .0168); for (let i = 0; i < n; i++) sim(dt / n); camera(dt) }
   function loop() {
-    requestAnimationFrame(loop); if (D.hold) return; const n = performance.now(), raw = n - T0; T0 = n; const dt = Math.min(raw / 1000, .05); read(); tick(dt); draw(dt)
+    requestAnimationFrame(loop); if (D.hold) return; if (upright()) { T0 = performance.now(); return } const n = performance.now(), raw = n - T0; T0 = n; const dt = Math.min(raw / 1000, .05); read(); tick(dt); draw(dt)
     // Auflösung hält 60 FPS
     avg += (Math.min(raw, 60) - avg) * .04; cool -= dt; if (!Q.has('pr') && cool < 0 && mode !== 'pause') { const mx = Math.min(devicePixelRatio, (high ? 1.5 : 1) * (MOBILE ? 1.35 : 1)); good = avg < 17.3 ? good + dt : 0
-      if (avg > 18.6 && pr > .75) { ceil = pr - .04; setPR(Math.max(.75, pr - .1)); cool = 1.5; avg = 16.7 } else if (good > 4 && pr + .07 <= Math.min(mx, ceil)) { setPR(pr + .07); cool = 2; good = 0 } }
+      if (MOBILE) { if (avg > 21 && pr > .6) { setPR(Math.max(.6, pr - .2)); cool = 2.5; avg = 16.7 } } // Handy: nur einmal nach unten, nie pumpen
+      else if (avg > 18.6 && pr > .75) { ceil = pr - .04; setPR(Math.max(.75, pr - .1)); cool = 1.5; avg = 16.7 } else if (good > 4 && pr + .07 <= Math.min(mx, ceil)) { setPR(pr + .07); cool = 2; good = 0 } }
   }
   const D = { hold: false }
   if (Q.has('debug')) (window as any).__jm = { D, flora, terr, cam, pos, vel, foe, crystals, bridge, portal, nav, inp, r, scene, post, alien, start, tick, draw, sim, landDist, floor, terrainH, slopeN, T: () => T, get mode() { return mode }, get got() { return got }, get lives() { return lives }, get playT() { return playT }, set yaw(v: number) { yaw = v }, get yaw() { return yaw }, set pitch(v: number) { pitch = v }, jump: () => { jumpBuf = .14 }, face: (v: number) => { face = v }, give: (n: number) => { for (const c of crystals) if (!c.taken && n-- > 0) { c.pos.y > -99 && pos.copy(c.pos).setY(c.pos.y - .5); vel.set(0, 0, 0); sim(.016) } } }

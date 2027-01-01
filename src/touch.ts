@@ -17,7 +17,8 @@ export class Touch {
     p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up); p.addEventListener('contextmenu', e => e.preventDefault())
     const j = p.querySelector('#tj') as HTMLElement, q = p.querySelector('#tp') as HTMLElement
     j.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); this.jump = true; onJump() }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) j.addEventListener(n, () => { this.jump = false })
-    q.addEventListener('pointerdown', e => e.stopPropagation()); q.addEventListener('click', onPause)
+    q.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault() }); q.addEventListener('pointerup', onPause)
+    for (const n of ['touchstart', 'touchend']) p.addEventListener(n, e => { if (e.cancelable) e.preventDefault() }, { passive: false }) // sonst zoomt Safari beim Doppeltippen
   }
   private rest() { this.stick = -1; this.x = this.y = 0; this.run = false; this.ring.classList.remove('on', 'run'); this.knob.style.transform = '' }
   reset() { this.rest(); this.look = -1; this.jump = false }
